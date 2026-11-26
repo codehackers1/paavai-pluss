@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-label="Illustrated portrait of NISHIV M">
+  <defs>
+    <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.6" fill="#000000" opacity="0.1" />
+    </pattern>
+  </defs>
+
+  <rect width="640" height="640" fill="#ffe17c" />
+  <rect width="640" height="640" fill="url(#dots)" />
+
+  <!-- Shoulders and jacket -->
+  <path d="M104 640 C108 522 188 468 250 448 L390 448 C452 468 532 522 536 640 Z"
+        fill="#b7c6c2" stroke="#000000" stroke-width="10" stroke-linejoin="round" />
+
+  <!-- Neck -->
+  <path d="M266 392 L266 456 C266 482 374 482 374 456 L374 392 Z"
+        fill="#e6b183" stroke="#000000" stroke-width="10" stroke-linejoin="round" />
+
+  <!-- Shirt -->
+  <path d="M268 444 L320 542 L372 444 L348 428 L320 486 L292 428 Z"
+        fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" />
+
+  <!-- Lapels -->
+  <path d="M268 444 L248 520 L292 486 Z" fill="#171e19" stroke="#000000" stroke-width="8" stroke-linejoin="round" />
+  <path d="M372 444 L392 520 L348 486 Z" fill="#171e19" stroke="#000000" stroke-width="8" stroke-linejoin="round" />
+
+  <!-- Ears -->
+  <ellipse cx="202" cy="306" rx="24" ry="36" fill="#f2c9a0" stroke="#000000" stroke-width="9" />
+  <ellipse cx="438" cy="306" rx="24" ry="36" fill="#f2c9a0" stroke="#000000" stroke-width="9" />
+  <path d="M198 298 C206 306 206 318 198 326" fill="none" stroke="#000000" stroke-width="5" stroke-linecap="round" />
+  <path d="M442 298 C434 306 434 318 442 326" fill="none" stroke="#000000" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Face -->
+  <ellipse cx="320" cy="300" rx="118" ry="142" fill="#f2c9a0" stroke="#000000" stroke-width="10" />
+
+  <!-- Hair -->
+  <path d="M200 288 C194 176 250 128 320 128 C392 128 448 178 442 288
+           C430 250 412 232 388 224 C362 246 330 252 300 244
+           C268 236 238 244 224 268 C216 280 208 288 200 288 Z"
+        fill="#171e19" stroke="#000000" stroke-width="10" stroke-linejoin="round" />
+  <path d="M204 292 C198 262 202 244 214 230" fill="none" stroke="#171e19" stroke-width="22" stroke-linecap="round" />
+  <path d="M436 292 C442 262 438 244 426 230" fill="none" stroke="#171e19" stroke-width="22" stroke-linecap="round" />
+
+  <!-- Eyebrows -->
+  <path d="M248 284 C268 270 296 270 312 280" fill="none" stroke="#171e19" stroke-width="13" stroke-linecap="round" />
+  <path d="M392 284 C372 270 344 270 328 280" fill="none" stroke="#171e19" stroke-width="13" stroke-linecap="round" />
+
+  <!-- Eyes -->
+  <ellipse cx="278" cy="316" rx="21" ry="15" fill="#ffffff" stroke="#000000" stroke-width="6" />
+  <ellipse cx="362" cy="316" rx="21" ry="15" fill="#ffffff" stroke="#000000" stroke-width="6" />
+  <circle cx="281" cy="317" r="7.5" fill="#171e19" />
+  <circle cx="359" cy="317" r="7.5" fill="#171e19" />
+  <circle cx="284" cy="314" r="2.4" fill="#ffffff" />
+  <circle cx="362" cy="314" r="2.4" fill="#ffffff" />
+
+  <!-- Nose -->
+  <path d="M320 318 L310 366 C310 376 320 380 330 376" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Smile -->
+  <path d="M270 400 C292 428 348 428 370 400" fill="#ffffff" stroke="#000000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M282 406 C306 420 334 420 358 406" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="round" opacity="0.35" />
+
+  <!-- Cheek warmth -->
+  <ellipse cx="244" cy="362" rx="18" ry="10" fill="#e79a76" opacity="0.35" />
+  <ellipse cx="396" cy="362" rx="18" ry="10" fill="#e79a76" opacity="0.35" />
+
+  <!-- Small brand badge on jacket -->
+  <rect x="392" y="520" width="54" height="54" rx="10" fill="#ffe17c" stroke="#000000" stroke-width="7" />
+  <path d="M421 531 L408 550 H417 L415 564 L428 545 H419 L421 531 Z" fill="#000000" />
+</svg>

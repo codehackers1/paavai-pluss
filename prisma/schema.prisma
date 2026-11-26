@@ -1,0 +1,471 @@
+// Paavai+ — Prisma schema (PostgreSQL)
+//
+// Privacy-critical design notes:
+//  * Browsing, reacting and voting are anonymous: the only identifier is a
+//    random browser token whose SHA-256 hash (`visitorHash`) is stored. The raw
+//    token never is.
+//  * Student accounts are optional and exist only for the participation portal.
+//    `student_participation` is the single, explicit student↔event link.
+//  * `poll_ballots` / `ballot_choices` store NO visitor or student identifier
+//    and no FK to a student or user. A ballot cannot be linked back to a voter
+//    through the schema itself.
+//  * `poll_eligibility_tokens` links a poll-scoped, one-use credential to a
+//    `visitorHash` so duplicate voting is prevented per device. It records THAT
+//    a device voted, never WHAT it voted for. The residual link is between a
+//    hash and a ballot timestamp — no identity is ever stored (see PRIVACY.md).
+//  * All timestamps are timezone-aware (timestamptz).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & access
+// ---------------------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  email          String     @unique
+  name           String
+  passwordHash   String
+  status         UserStatus @default(ACTIVE)
+  // Incremented on password change / forced logout. Sessions embed the value
+  // and are rejected when it no longer matches — this gives DB-backed
+  // revocation on top of stateless JWT sessions.
+  sessionVersion Int        @default(0)
+  mfaEnabled     Boolean    @default(false)
+  // AES-256-GCM ciphertext of the TOTP secret (see lib/security/encryption.ts).
+  mfaSecret      String?
+  lastLoginAt    DateTime?  @db.Timestamptz(6)
+  createdAt      DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(6)
+
+  roles         UserRole[]
+  eventsCreated Event[]              @relation("EventCreatedBy")
+  pollsCreated  Poll[]               @relation("PollCreatedBy")
+  announcements Announcement[]       @relation("AnnouncementCreatedBy")
+  auditLogs     AuditLog[]
+  settings      ApplicationSetting[] @relation("SettingUpdatedBy")
+
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  name        String
+  description String?
+  // Explicit permission strings (e.g. "events:write"). Authorization checks
+  // permissions, not role names.
+  permissions String[]
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+// ---------------------------------------------------------------------------
+// Student accounts
+// ---------------------------------------------------------------------------
+
+enum StudentStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+// A college student account. Deliberately separate from the anonymous portal:
+// browsing, reacting and voting still work without an account. Student sign-in
+// is an optional convenience that shows the student their own profile.
+model Student {
+  id             String        @id @default(uuid()) @db.Uuid
+  email          String        @unique
+  name           String
+  passwordHash   String
+  rollNumber     String        @unique
+  department     String
+  year           Int
+  semester       Int
+  section        String?
+  phone          String?
+  status         StudentStatus @default(ACTIVE)
+  sessionVersion Int           @default(0)
+  lastLoginAt    DateTime?     @db.Timestamptz(6)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(6)
+
+  participations StudentParticipation[]
+
+  @@index([status])
+  @@map("students")
+}
+
+// Explicit, student-linked participation. This is the ONLY place a student
+// account is joined to campus activity, and it only ever records WHICH event a
+// signed-in student chose to take part in. It is never linked to ballots,
+// reactions or anonymous visitor hashes.
+model StudentParticipation {
+  id         String   @id @default(uuid()) @db.Uuid
+  studentId  String   @db.Uuid
+  eventId    String   @db.Uuid
+  attendedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, eventId])
+  @@index([studentId])
+  @@index([eventId])
+  @@map("student_participation")
+}
+
+// ---------------------------------------------------------------------------
+// Anonymous visitors & interactions
+// ---------------------------------------------------------------------------
+
+// A record that an anonymous browser token was seen. `visitorHash` is a
+// peppered SHA-256 of a random token stored only in the browser's cookie —
+// it is non-reversible and identifies nothing about a person. Used to scope
+// event interest and one vote per poll per device, and to measure reach.
+model AnonymousVisitor {
+  id         String   @id @default(uuid()) @db.Uuid
+  visitorHash String  @unique
+  firstSeenAt DateTime @default(now()) @db.Timestamptz(6)
+  lastSeenAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  interests  EventInterest[]
+  credentials PollEligibilityToken[]
+
+  @@index([lastSeenAt])
+  @@map("anonymous_visitors")
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+enum EventStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  CANCELLED
+  ARCHIVED
+}
+
+enum EventCategory {
+  ACADEMIC
+  CULTURAL
+  SPORTS
+  WORKSHOP
+  CLUB
+  CAREER
+  COMMUNITY
+  OTHER
+}
+
+model Event {
+  id            String        @id @default(uuid()) @db.Uuid
+  slug          String        @unique
+  title         String
+  summary       String
+  description   String
+  category      EventCategory
+  location      String
+  startsAt      DateTime      @db.Timestamptz(6)
+  endsAt        DateTime      @db.Timestamptz(6)
+  status        EventStatus   @default(DRAFT)
+  allowInterest Boolean       @default(true)
+  capacity      Int?
+  imageUrl      String?
+  scheduledFor  DateTime?     @db.Timestamptz(6)
+  publishedAt   DateTime?     @db.Timestamptz(6)
+  archivedAt    DateTime?     @db.Timestamptz(6)
+  createdById   String        @db.Uuid
+  createdAt     DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(6)
+
+  createdBy User             @relation("EventCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  interests EventInterest[]
+  analytics AnalyticsEvent[]
+  participations StudentParticipation[]
+
+  @@index([status, startsAt])
+  @@index([category])
+  @@index([startsAt])
+  @@map("events")
+}
+
+enum InterestDirection {
+  INTERESTED
+  NOT_INTERESTED
+}
+
+// Anonymous expression of interest in an event. Scoped by the visitor hash —
+// no account, no personal data. The unique (eventId, visitorHash) constraint
+// gives at most one reaction per device per event; re-submitting the same
+// direction clears the reaction (a toggle).
+model EventInterest {
+  id          String           @id @default(uuid()) @db.Uuid
+  eventId     String           @db.Uuid
+  visitorHash String
+  direction   InterestDirection @default(INTERESTED)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+
+  event   Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  visitor AnonymousVisitor  @relation(fields: [visitorHash], references: [visitorHash], onDelete: Cascade)
+
+  @@unique([eventId, visitorHash])
+  @@index([eventId])
+  @@index([visitorHash])
+  @@map("event_interests")
+}
+
+// ---------------------------------------------------------------------------
+// Polls & privacy-separated voting
+// ---------------------------------------------------------------------------
+
+enum PollStatus {
+  DRAFT
+  SCHEDULED
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+enum PollResultsVisibility {
+  ALWAYS
+  AFTER_VOTE
+  HIDDEN_UNTIL_CLOSE
+  ADMINS_ONLY
+}
+
+model Poll {
+  id                     String                @id @default(uuid()) @db.Uuid
+  slug                   String                @unique
+  title                  String
+  description            String
+  status                 PollStatus            @default(DRAFT)
+  opensAt                DateTime              @db.Timestamptz(6)
+  closesAt               DateTime              @db.Timestamptz(6)
+  allowMultiple          Boolean               @default(false)
+  maxSelections          Int                   @default(1)
+  resultsVisibility      PollResultsVisibility  @default(HIDDEN_UNTIL_CLOSE)
+  createdById            String                @db.Uuid
+  publishedAt            DateTime?             @db.Timestamptz(6)
+  closedAt               DateTime?             @db.Timestamptz(6)
+  archivedAt             DateTime?             @db.Timestamptz(6)
+  createdAt              DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime              @updatedAt @db.Timestamptz(6)
+
+  createdBy   User                   @relation("PollCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  options     PollOption[]
+  ballots     PollBallot[]
+  credentials PollEligibilityToken[]
+
+  @@index([status, closesAt])
+  @@map("polls")
+}
+
+model PollOption {
+  id          String   @id @default(uuid()) @db.Uuid
+  pollId      String   @db.Uuid
+  label       String
+  description String?
+  position    Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  poll    Poll           @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  choices BallotChoice[]
+
+  @@unique([pollId, position])
+  @@index([pollId])
+  @@map("poll_options")
+}
+
+// One-use, poll-scoped eligibility credential for an anonymous visitor. The
+// raw token is never stored; only its peppered SHA-256 hash is. See
+// lib/anonymous/identity.ts and docs/PRIVACY.md.
+model PollEligibilityToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  pollId     String   @db.Uuid
+  visitorHash String
+  tokenHash  String   @unique
+  issuedAt   DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt  DateTime @db.Timestamptz(6)
+  consumedAt DateTime? @db.Timestamptz(6)
+
+  poll    Poll             @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  visitor AnonymousVisitor @relation(fields: [visitorHash], references: [visitorHash], onDelete: Cascade)
+
+  // A device can hold at most one credential per poll → at most one ballot.
+  @@unique([pollId, visitorHash])
+  @@index([pollId])
+  @@index([visitorHash])
+  @@map("poll_eligibility_tokens")
+}
+
+// A submitted ballot. Deliberately has NO student/user reference.
+model PollBallot {
+  id          String   @id @default(uuid()) @db.Uuid
+  pollId      String   @db.Uuid
+  submittedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  poll    Poll           @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  choices BallotChoice[]
+
+  @@index([pollId])
+  @@map("poll_ballots")
+}
+
+model BallotChoice {
+  id       String @id @default(uuid()) @db.Uuid
+  ballotId String @db.Uuid
+  optionId String @db.Uuid
+
+  ballot PollBallot @relation(fields: [ballotId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([ballotId, optionId])
+  @@index([optionId])
+  @@map("ballot_choices")
+}
+
+// ---------------------------------------------------------------------------
+// Announcements
+// ---------------------------------------------------------------------------
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AnnouncementPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model Announcement {
+  id          String               @id @default(uuid()) @db.Uuid
+  slug        String               @unique
+  title       String
+  body        String
+  status      AnnouncementStatus   @default(DRAFT)
+  priority    AnnouncementPriority @default(NORMAL)
+  publishedAt DateTime?            @db.Timestamptz(6)
+  expiresAt   DateTime?            @db.Timestamptz(6)
+  archivedAt  DateTime?            @db.Timestamptz(6)
+  createdById String               @db.Uuid
+  createdAt   DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(6)
+
+  createdBy User             @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  analytics AnalyticsEvent[]
+
+  @@index([status, publishedAt])
+  @@map("announcements")
+}
+
+// ---------------------------------------------------------------------------
+// Analytics, audit & settings
+// ---------------------------------------------------------------------------
+
+enum AnalyticsEventType {
+  EVENT_VIEW
+  POLL_VIEW
+  ANNOUNCEMENT_VIEW
+}
+
+model AnalyticsEvent {
+  id             String             @id @default(uuid()) @db.Uuid
+  type           AnalyticsEventType
+  eventId        String?            @db.Uuid
+  announcementId String?            @db.Uuid
+  // Non-reversible per-day actor hash — never a raw user id. Used only to
+  // de-duplicate views; see lib/security/hash.ts.
+  actorHash      String?
+  occurredAt     DateTime           @default(now()) @db.Timestamptz(6)
+  metadata       Json?
+
+  event        Event?        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  announcement Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@index([type, occurredAt])
+  @@index([eventId])
+  @@index([announcementId])
+  @@map("analytics_events")
+}
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+}
+
+model AuditLog {
+  id            String       @id @default(uuid()) @db.Uuid
+  actorUserId   String?      @db.Uuid
+  action        String
+  entityType    String?
+  entityId      String?
+  outcome       AuditOutcome @default(SUCCESS)
+  ipHash        String?
+  userAgentHash String?
+  metadata      Json?
+  createdAt     DateTime     @default(now()) @db.Timestamptz(6)
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([action, createdAt])
+  @@index([actorUserId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model LoginAttempt {
+  id             String   @id @default(uuid()) @db.Uuid
+  identifierHash String
+  ipHash         String?
+  succeeded      Boolean
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([identifierHash, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("login_attempts")
+}
+
+model ApplicationSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  updatedBy User? @relation("SettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("application_settings")
+}

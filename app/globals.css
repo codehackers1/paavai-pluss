@@ -1,0 +1,236 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Paavai+ design tokens (Tailwind v4 CSS-first theme)
+   Editorial campus identity: ink on warm paper with a single strong accent.
+   These are art-direction starting points and can be tuned per deployment.
+   ========================================================================== */
+@theme {
+  /* Neo-brutalist palette: yellow dominates, charcoal anchors, sage accents. */
+  --color-ink: #000000;
+  --color-ink-soft: #171e19;
+  --color-ink-muted: #4a4433;
+  --color-paper: #ffe17c;
+  --color-paper-raised: #ffffff;
+  --color-sand: #b7c6c2;
+  --color-line: #000000;
+  --color-accent: #171e19;
+  --color-accent-ink: #000000;
+  --color-moss: #171e19;
+  --color-sky: #171e19;
+  --color-marigold: #8a5a00;
+
+  --font-display: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+
+  /* Every soft shadow is replaced by a hard, zero-blur offset. */
+  --shadow-soft: 4px 4px 0 0 #000000;
+
+  --animate-neo-marquee: neo-marquee 32s linear infinite;
+
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --------------------------------------------------------------------------
+   Base
+   -------------------------------------------------------------------------- */
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv05";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: #171e19;
+  color: #ffe17c;
+}
+
+:focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Editorial type utilities
+   -------------------------------------------------------------------------- */
+.type-hero {
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 10vw, 9rem);
+  line-height: 0.88;
+  letter-spacing: -0.045em;
+  font-weight: 800;
+}
+
+.type-display {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5.5vw, 4.5rem);
+  line-height: 0.94;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+}
+
+.type-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3vw, 2.5rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+}
+
+.type-meta {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.type-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--color-ink-muted);
+}
+
+.prose-editorial {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.prose-editorial p + p {
+  margin-top: 1rem;
+}
+
+/* Thin rule used as an editorial separator */
+.rule {
+  border-top: 2px solid var(--color-line);
+}
+
+/* Hairline grid background for hero sections */
+.grid-lines {
+  background-image:
+    linear-gradient(to right, rgba(13, 14, 18, 0.05) 1px, transparent 1px);
+  background-size: min(25%, 320px) 100%;
+}
+
+/* --------------------------------------------------------------------------
+   Neo-brutalist landing utilities (home page only)
+   Hard shadows with zero blur, 32px dot pattern, physical "press" buttons.
+   -------------------------------------------------------------------------- */
+.neo-dots {
+  position: relative;
+}
+.neo-dots::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(#000000 1px, transparent 1px);
+  background-size: 32px 32px;
+  opacity: 0.1;
+  pointer-events: none;
+}
+
+.neo-shadow-sm {
+  box-shadow: 4px 4px 0 0 #000;
+}
+.neo-shadow-md {
+  box-shadow: 8px 8px 0 0 #000;
+}
+.neo-shadow-lg {
+  box-shadow: 12px 12px 0 0 #000;
+}
+
+.neo-press {
+  transition:
+    transform 200ms cubic-bezier(0.175, 0.885, 0.32, 1.275),
+    box-shadow 200ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+.neo-press:hover {
+  transform: translate(4px, 4px);
+}
+.neo-press:active {
+  transform: translate(8px, 8px);
+  box-shadow: 0 0 0 0 #000 !important;
+}
+.neo-press.neo-shadow-sm:hover {
+  box-shadow: 0 0 0 0 #000;
+}
+.neo-press.neo-shadow-md:hover {
+  box-shadow: 4px 4px 0 0 #000;
+}
+.neo-press.neo-shadow-lg:hover {
+  box-shadow: 8px 8px 0 0 #000;
+}
+
+@keyframes neo-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   About page only — small entrance motion, no layout changes
+   -------------------------------------------------------------------------- */
+.about-rise {
+  animation: about-rise 620ms var(--ease-editorial) both;
+}
+.about-float {
+  animation: about-float 5s ease-in-out infinite;
+}
+@keyframes about-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes about-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Motion — respect user preference
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Recharts focus outlines can be noisy; keep them but subtle. */
+.recharts-surface:focus {
+  outline: none;
+}
